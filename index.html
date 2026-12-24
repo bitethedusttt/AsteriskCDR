@@ -1,0 +1,63 @@
+<!doctype html><html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Статистика дзвінків Asterisk</title><style>
+:root{--bg:#f4f6fb;--card:#fff;--ink:#151b2e;--muted:#667089;--line:#e4e8f2;--accent:#4f46e5;--accent2:#7c6cf6}
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 Inter,system-ui,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink)}
+header{background:linear-gradient(120deg,#171a3a,#3b32a8 60%,#6d5ce7);color:#fff;padding:30px 20px 70px}
+header>div,main{max-width:1040px;margin:0 auto}header h1{margin:0;font-size:27px;letter-spacing:-.02em}header p{margin:6px 0 0;opacity:.75}
+main{margin-top:-46px;padding:0 16px 40px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px;box-shadow:0 10px 30px #1b21500f;margin-bottom:16px}
+h2{font-size:16px;margin:0 0 6px}label{display:block;margin:12px 0 5px;font-weight:600;font-size:13px;color:var(--muted)}
+input,select,textarea{font:inherit;color:inherit;background:#fbfcff;padding:10px 12px;border:1px solid var(--line);border-radius:10px;max-width:100%;width:100%}
+input[type=checkbox]{width:auto}input:focus,select:focus,textarea:focus,button:focus-visible{outline:3px solid #4f46e540;border-color:var(--accent)}
+button,.btn{font:inherit;font-weight:600;padding:10px 18px;border:0;border-radius:10px;background:linear-gradient(120deg,var(--accent),var(--accent2));color:#fff;cursor:pointer;display:inline-block}
+button.gray{background:#eceefa;color:var(--ink)}button.red{background:#d9364c}button:disabled{opacity:.5}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px}
+.grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+.scroll{max-height:420px;overflow:auto;margin-top:10px}table{border-collapse:collapse;width:100%;font-size:14px}
+th{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.05em}td,th{border-bottom:1px solid var(--line);padding:9px 8px;text-align:left;vertical-align:top}
+.hint{color:var(--muted);font-size:13px}
+
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;margin-bottom:16px}.kpis .card{margin:0}.kpis b{display:block;font-size:30px}
+.bars{display:flex;align-items:flex-end;gap:4px;height:180px;margin-top:14px}.bars div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;height:100%;text-align:center;font-size:11px;color:var(--muted)}
+.bars i{display:block;background:linear-gradient(var(--accent2),var(--accent));border-radius:5px 5px 0 0}
+</style></head><body>
+<header><div><h1>Статистика дзвінків Asterisk</h1><p>Відкрийте Master.csv. Файл нікуди не надсилається.</p></div></header>
+<main>
+<div class="card"><div class="row" style="margin:0"><input id="file" type="file" accept=".csv" style="max-width:340px"><button id="demo" class="gray">Показати приклад</button><span id="info" class="hint">/var/log/asterisk/cdr-csv/Master.csv</span></div></div>
+<div id="view" hidden>
+ <div class="kpis" id="kpis"></div>
+ <div class="card"><h2>Дзвінки за годинами</h2><div class="bars" id="hours"></div></div>
+ <div class="grid">
+  <div class="card"><h2>Найактивніші номери</h2><table><thead><tr><th>Номер</th><th>Дзвінків</th></tr></thead><tbody id="top"></tbody></table></div>
+  <div class="card"><h2>Останні без відповіді</h2><table><thead><tr><th>Час</th><th>Хто</th><th>Куди</th></tr></thead><tbody id="missed"></tbody></table></div>
+ </div>
+</div></main>
+<script>
+const $=i=>document.getElementById(i);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+function parseCSV(t){const rows=[];let row=[],f='',q=false;
+  for(let i=0;i<t.length;i++){const c=t[i];
+    if(q){if(c!=='"')f+=c;else if(t[i+1]==='"'){f+='"';i++}else q=false}
+    else if(c==='"')q=true;else if(c===','){row.push(f);f=''}else if(c==='\n'){row.push(f);rows.push(row);row=[];f=''}else if(c!=='\r')f+=c}
+  if(f||row.length){row.push(f);rows.push(row)}return rows}
+function render(text){
+  const calls=parseCSV(text).filter(r=>r.length>=15&&/^\d{4}-\d\d-\d\d \d\d/.test(r[9])).map(r=>({src:r[1],dst:r[2],start:r[9],sec:+r[13]||0,ok:r[14]==='ANSWERED'}));
+  if(!calls.length){$('view').hidden=true;$('info').textContent='У файлі немає записів CDR';return}
+  const ok=calls.filter(c=>c.ok);$('info').textContent=`Записів: ${calls.length}`;$('view').hidden=false;
+  const avg=ok.length?Math.round(ok.reduce((a,c)=>a+c.sec,0)/ok.length):0;
+  $('kpis').innerHTML=[['Усього дзвінків',calls.length],['Відповіли',Math.round(ok.length/calls.length*100)+'%'],['Без відповіді',calls.length-ok.length],['Середня розмова',avg+' с']]
+    .map(([a,b])=>`<div class="card"><span class="hint">${a}</span><b>${b}</b></div>`).join('');
+  const h=Array(24).fill(0);calls.forEach(c=>h[+c.start.slice(11,13)]++);const max=Math.max(...h);
+  $('hours').innerHTML=h.map((n,i)=>`<div title="${i}:00 — ${n}">${n||''}<i style="height:${n/max*80}%"></i>${i}</div>`).join('');
+  const t={};calls.forEach(c=>t[c.src]=(t[c.src]||0)+1);
+  $('top').innerHTML=Object.entries(t).sort((a,b)=>b[1]-a[1]).slice(0,8).map(([n,k])=>`<tr><td>${esc(n)}</td><td>${k}</td></tr>`).join('');
+  $('missed').innerHTML=calls.filter(c=>!c.ok).sort((a,b)=>b.start.localeCompare(a.start)).slice(0,8).map(c=>`<tr><td>${esc(c.start)}</td><td>${esc(c.src)}</td><td>${esc(c.dst)}</td></tr>`).join('');
+}
+function sample(){let out='',seed=7;const rnd=n=>(seed=(seed*48271)%2147483647)%n;
+  for(let i=0;i<260;i++){const hour=[8,9,9,10,10,10,11,11,12,13,14,14,15,15,16,17,18][rnd(17)],ok=rnd(10)<8,pad=x=>String(x).padStart(2,'0');
+    const d=`2026-01-${pad(12+rnd(5))} ${pad(hour)}:${pad(rnd(60))}:${pad(rnd(60))}`,sec=ok?15+rnd(240):0;
+    out+=['',String(101+rnd(rnd(8)+1)),'00000000'+pad(rnd(40)),'internal','','','','Dial','',d,ok?d:'',d,sec+8,sec,ok?'ANSWERED':'NO ANSWER','DOCUMENTATION'].map(x=>`"${x}"`).join(',')+'\n'}
+  return out}
+$('file').onchange=async e=>{const f=e.target.files[0];if(f)render(await f.text())};
+$('demo').onclick=()=>render(sample());
+</script></body></html>
